@@ -41,7 +41,7 @@ jobs:
           for i in {1..10}; do
             echo "Attempt $i (Looking for 1080p)..."
             if yt-dlp -N 8 --impersonate chrome --cookies cookies.txt \
-              -f "bestvideo[height>=1080][height<=1440]+bestaudio/best[height>=1080][height<=1440]" \
+              -f "bestvideo[height>=1080]+bestaudio/best[height>=1080]"
               --merge-output-format mp4 \
               -o "downloads/%(title)s.%(ext)s" "${{ github.event.inputs.video_url }}" > yt_error.log 2>&1; then
               cat yt_error.log
