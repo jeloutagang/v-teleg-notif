@@ -14,8 +14,9 @@ jobs:
   download:
     runs-on: ubuntu-latest
     steps:
-      - name: Install yt-dlp and rclone
+      - name: Install yt-dlp, ffmpeg and rclone
         run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg
           pip install -U --pre "yt-dlp[curl-cffi]"
           curl https://rclone.org/install.sh | sudo bash
 
@@ -31,17 +32,36 @@ jobs:
           VIMEO_COOKIES_DATA: ${{ secrets.VIMEO_COOKIES }}
         run: |
           mkdir -p downloads
-          for i in {1..15}; do
-            echo "Attempt $i..."
-            echo "$VIMEO_COOKIES_DATA" > cookies.txt
-            if yt-dlp -N 8 --impersonate chrome --cookies cookies.txt -f "bestvideo+bestaudio/best[vcodec!=none]" --merge-output-format mp4 -o "downloads/%(title)s.%(ext)s" "${{ github.event.inputs.video_url }}" > yt_error.log 2>&1; then
+          echo "$VIMEO_COOKIES_DATA" > cookies.txt
+
+          echo "Waiting 90s for Vimeo HD processing..."
+          sleep 90
+
+          DOWNLOADED=false
+          for i in {1..10}; do
+            echo "Attempt $i (Looking for HD >= 720p)..."
+            if yt-dlp -N 8 --impersonate chrome --cookies cookies.txt \
+              -f "bestvideo[height>=720][height<=1080][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height>=720][height<=1080]+bestaudio/best[height>=720][height<=1080]" \
+              --merge-output-format mp4 \
+              -o "downloads/%(title)s.%(ext)s" "${{ github.event.inputs.video_url }}" > yt_error.log 2>&1; then
               cat yt_error.log
+              echo "HD Download Success!"
+              DOWNLOADED=true
               break
             fi
             cat yt_error.log
-            if [ "$i" -eq 15 ]; then exit 1; fi
+            echo "HD not ready yet, waiting 30s..."
             sleep 30
           done
+
+          if [ "$DOWNLOADED" = false ]; then
+            echo "HD unavailable after retries. Falling back to best available quality..."
+            yt-dlp -N 8 --impersonate chrome --cookies cookies.txt \
+              -f "bestvideo+bestaudio/best[vcodec!=none]" \
+              --merge-output-format mp4 \
+              -o "downloads/%(title)s.%(ext)s" "${{ github.event.inputs.video_url }}"
+          fi
+
       - name: Upload to Google Drive
         run: |
           rclone move downloads/ gdrive:VimeoDownloads/ --drive-chunk-size 64M --tpslimit 2 --retries 10 --progress
