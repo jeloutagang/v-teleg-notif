@@ -34,30 +34,30 @@ jobs:
           mkdir -p downloads
           echo "$VIMEO_COOKIES_DATA" > cookies.txt
 
-          echo "Waiting 90s for Vimeo HD processing..."
+          echo "Waiting 90s for Vimeo 1080p processing..."
           sleep 90
 
           DOWNLOADED=false
           for i in {1..10}; do
-            echo "Attempt $i (Looking for HD >= 720p)..."
+            echo "Attempt $i (Looking for 1080p)..."
             if yt-dlp -N 8 --impersonate chrome --cookies cookies.txt \
-              -f "bestvideo[height>=720][height<=1080][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height>=720][height<=1080]+bestaudio/best[height>=720][height<=1080]" \
+              -f "bestvideo[height>=1080][height<=1440]+bestaudio/best[height>=1080][height<=1440]" \
               --merge-output-format mp4 \
               -o "downloads/%(title)s.%(ext)s" "${{ github.event.inputs.video_url }}" > yt_error.log 2>&1; then
               cat yt_error.log
-              echo "HD Download Success!"
+              echo "1080p Download Success!"
               DOWNLOADED=true
               break
             fi
             cat yt_error.log
-            echo "HD not ready yet, waiting 30s..."
+            echo "1080p not ready yet, waiting 30s..."
             sleep 30
           done
 
           if [ "$DOWNLOADED" = false ]; then
-            echo "HD unavailable after retries. Falling back to best available quality..."
+            echo "1080p unavailable after retries. Falling back to best available quality..."
             yt-dlp -N 8 --impersonate chrome --cookies cookies.txt \
-              -f "bestvideo+bestaudio/best[vcodec!=none]" \
+              -f "bestvideo[height<=1080]+bestaudio/best[vcodec!=none]" \
               --merge-output-format mp4 \
               -o "downloads/%(title)s.%(ext)s" "${{ github.event.inputs.video_url }}"
           fi
