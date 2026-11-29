@@ -29,39 +29,27 @@ jobs:
 
       - name: Wait for Vimeo processing & Download
         env:
-          VIMEO_COOKIES_DATA: ${{ secrets.VIMEO_COOKIES }}
+          VIDEO_URL: ${{ github.event.inputs.video_url }}
         run: |
           mkdir -p downloads
-          echo "$VIMEO_COOKIES_DATA" > cookies.txt
-
           echo "Waiting 90s for Vimeo 1080p processing..."
           sleep 90
 
-          DOWNLOADED=false
-          for i in {1..10}; do
+          SUCCESS=0
+          for i in 1 2 3 4 5; do
             echo "Attempt $i (Looking for 1080p)..."
-            if yt-dlp -N 8 --impersonate chrome --cookies cookies.txt \
-              -f "bestvideo[height>=1080]+bestaudio/best[height>=1080]"
-              --merge-output-format mp4 \
-              -o "downloads/%(title)s.%(ext)s" "${{ github.event.inputs.video_url }}" > yt_error.log 2>&1; then
-              cat yt_error.log
-              echo "1080p Download Success!"
-              DOWNLOADED=true
+            if yt-dlp --cookies cookies.txt -f "bestvideo[height>=1080]+bestaudio/best[height>=1080]" --merge-output-format mp4 -o "downloads/%(title)s.%(ext)s" "$VIDEO_URL"; then
+              SUCCESS=1
               break
             fi
-            cat yt_error.log
             echo "1080p not ready yet, waiting 30s..."
             sleep 30
           done
 
-          if [ "$DOWNLOADED" = false ]; then
-            echo "1080p unavailable after retries. Falling back to best available quality..."
-            yt-dlp -N 8 --impersonate chrome --cookies cookies.txt \
-              -f "bestvideo[height<=1080]+bestaudio/best[vcodec!=none]" \
-              --merge-output-format mp4 \
-              -o "downloads/%(title)s.%(ext)s" "${{ github.event.inputs.video_url }}"
+          if [ $SUCCESS -eq 0 ]; then
+            echo "Fallback to best available quality..."
+            yt-dlp --cookies cookies.txt -f "bestvideo+bestaudio/best" --merge-output-format mp4 -o "downloads/%(title)s.%(ext)s" "$VIDEO_URL"
           fi
-
       - name: Upload to Google Drive
         run: |
           rclone move downloads/ gdrive:VimeoDownloads/ --drive-chunk-size 64M --tpslimit 2 --retries 10 --progress
