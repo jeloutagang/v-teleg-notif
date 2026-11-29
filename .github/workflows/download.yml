@@ -14,6 +14,17 @@ jobs:
   download:
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Vimeo cookies
+        env:
+          VIMEO_COOKIES: ${{ secrets.VIMEO_COOKIES }}
+        run: |
+          if [ -n "$VIMEO_COOKIES" ]; then
+            printf "%s\n" "$VIMEO_COOKIES" > cookies.txt
+          fi
+
       - name: Install yt-dlp, ffmpeg and rclone
         run: |
           sudo apt-get update && sudo apt-get install -y ffmpeg
@@ -56,6 +67,7 @@ jobs:
             echo "Fallback to best available quality..."
             yt-dlp --cookies cookies.txt -f "bestvideo+bestaudio/best" --merge-output-format mp4 -o "downloads/%(title)s.%(ext)s" "$VIDEO_URL"
           fi
+
       - name: Upload to Google Drive
         run: |
           rclone move downloads/ gdrive:VimeoDownloads/ --drive-chunk-size 64M --tpslimit 2 --retries 10 --progress
