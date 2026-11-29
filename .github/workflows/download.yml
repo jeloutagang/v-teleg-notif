@@ -32,19 +32,25 @@ jobs:
           VIDEO_URL: ${{ github.event.inputs.video_url }}
         run: |
           mkdir -p downloads
-          echo "Waiting 90s for Vimeo 1080p processing..."
-          sleep 90
-
           SUCCESS=0
-          for i in 1 2 3 4 5; do
-            echo "Attempt $i (Looking for 1080p)..."
-            if yt-dlp --cookies cookies.txt -f "bestvideo[height>=1080]+bestaudio/best[height>=1080]" --merge-output-format mp4 -o "downloads/%(title)s.%(ext)s" "$VIDEO_URL"; then
-              SUCCESS=1
-              break
-            fi
-            echo "1080p not ready yet, waiting 30s..."
-            sleep 30
-          done
+
+          echo "Initial check for 1080p..."
+          if yt-dlp --cookies cookies.txt -f "bestvideo[height>=1080]+bestaudio/best[height>=1080]" --merge-output-format mp4 -o "downloads/%(title)s.%(ext)s" "$VIDEO_URL"; then
+            SUCCESS=1
+          else
+            echo "1080p not ready yet, waiting 90s for Vimeo processing..."
+            sleep 90
+
+            for i in 1 2 3 4; do
+              echo "Attempt $i (Looking for 1080p)..."
+              if yt-dlp --cookies cookies.txt -f "bestvideo[height>=1080]+bestaudio/best[height>=1080]" --merge-output-format mp4 -o "downloads/%(title)s.%(ext)s" "$VIDEO_URL"; then
+                SUCCESS=1
+                break
+              fi
+              echo "1080p still not ready, waiting 30s..."
+              sleep 30
+            done
+          fi
 
           if [ $SUCCESS -eq 0 ]; then
             echo "Fallback to best available quality..."
