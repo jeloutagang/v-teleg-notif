@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Vimeo cookies
         env:
@@ -38,34 +38,52 @@ jobs:
           mkdir -p ~/.config/rclone
           echo "$RCLONE_CONFIG_DATA" > ~/.config/rclone/rclone.conf
 
-      - name: Wait for Vimeo processing & Download
+      - name: Secure Backup & Upgrade to 1080p
         env:
           VIDEO_URL: ${{ github.event.inputs.video_url }}
         run: |
-          mkdir -p downloads
-          SUCCESS=0
+          mkdir -p downloads backup
+          GOT_1080=0
 
-          echo "Initial check for 1080p..."
-          if yt-dlp --cookies cookies.txt -f "bestvideo[height>=1080]+bestaudio/best[height>=1080]" --merge-output-format mp4 -o "downloads/%(title)s.%(ext)s" "$VIDEO_URL"; then
-            SUCCESS=1
-          else
-            echo "1080p not ready yet, waiting 90s for Vimeo processing..."
+          echo "1. Securing best available quality immediately..."
+          yt-dlp --cookies cookies.txt -f "bestvideo+bestaudio/best" --merge-output-format mp4 -o "backup/%(title)s.%(ext)s" "$VIDEO_URL" || true
+
+          BACKUP_FILE=$(ls backup/*.mp4 2>/dev/null | head -n 1)
+
+          if [ -n "$BACKUP_FILE" ]; then
+            HEIGHT=$(ffprobe -v error -select_streams v:0 -show_entries stream=height -of csv=p=0 "$BACKUP_FILE" | head -n 1)
+            echo "Downloaded resolution: ${HEIGHT}p"
+            if [ -n "$HEIGHT" ] && [ "$HEIGHT" -ge 1080 ]; then
+              echo "Already 1080p or higher! Moving directly to downloads."
+              mv "$BACKUP_FILE" downloads/
+              GOT_1080=1
+            fi
+          fi
+
+          if [ $GOT_1080 -eq 0 ]; then
+            echo "Waiting 90s to see if 1080p finishes processing..."
             sleep 90
 
-            for i in 1 2 3 4; do
-              echo "Attempt $i (Looking for 1080p)..."
+            for i in 1 2 3; do
+              echo "Attempt $i (Checking for 1080p upgrade)..."
               if yt-dlp --cookies cookies.txt -f "bestvideo[height>=1080]+bestaudio/best[height>=1080]" --merge-output-format mp4 -o "downloads/%(title)s.%(ext)s" "$VIDEO_URL"; then
-                SUCCESS=1
+                echo "1080p upgrade succeeded!"
+                GOT_1080=1
                 break
               fi
-              echo "1080p still not ready, waiting 30s..."
+              echo "1080p not available yet, waiting 30s..."
               sleep 30
             done
           fi
 
-          if [ $SUCCESS -eq 0 ]; then
-            echo "Fallback to best available quality..."
-            yt-dlp --cookies cookies.txt -f "bestvideo+bestaudio/best" --merge-output-format mp4 -o "downloads/%(title)s.%(ext)s" "$VIDEO_URL"
+          if [ $GOT_1080 -eq 0 ]; then
+            if [ -n "$BACKUP_FILE" ] && [ -f "$BACKUP_FILE" ]; then
+              echo "Using immediate backup copy (720p or best available)..."
+              mv "$BACKUP_FILE" downloads/
+            else
+              echo "Fallback to best available quality..."
+              yt-dlp --cookies cookies.txt -f "bestvideo+bestaudio/best" --merge-output-format mp4 -o "downloads/%(title)s.%(ext)s" "$VIDEO_URL"
+            fi
           fi
 
       - name: Upload to Google Drive
