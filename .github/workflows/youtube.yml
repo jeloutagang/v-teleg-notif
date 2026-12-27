@@ -40,6 +40,4 @@ jobs:
         run: |
           mkdir -p ~/.config/rclone
           echo "$RCLONE_CONF" > ~/.config/rclone/rclone.conf
-          echo "Sections f l-config:"
-          grep '^\[' ~/.config/rclone/rclone.conf || echo "KHAWI wla ma kaynch secret"
           rclone copy out ytbdrive:YouTube -v
